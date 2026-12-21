@@ -1,0 +1,4 @@
+services:
+  agent:
+    build: ./agents/hello
+    restart: unless-stopped
