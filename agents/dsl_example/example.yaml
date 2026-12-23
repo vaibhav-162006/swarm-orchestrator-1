@@ -1,0 +1,12 @@
+agents:
+    - name: hello-world
+      image: alpine
+      command: ["sh" , "-c" , "echo hello && sleep 10"]
+      env: 
+        - LOG_LEVEL=info
+    - name: data-processor
+      image: python:3.11-slim
+      command: ["python", "process.py"]
+      env:
+      - INPUT_DIR=/data/input
+      - OUTPUT_DIR=/data/output
