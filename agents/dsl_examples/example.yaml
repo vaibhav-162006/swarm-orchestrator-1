@@ -1,13 +1,13 @@
 agents:
   - name: hello-world
     image: alpine
-    command: ["sh", "-c", "echo hello && exit 0"]
+    command: ["sh", "-c", "echo hello && exit 0"]   # prints “hello” then exits 0
     env:
       - LOG_LEVEL=info
 
   - name: data-processor
     image: python:3.11-slim
-    command: ["python", "-c", "print('ok')"]   # prints “ok” and exits 0
+    command: ["python3", "-c", "print('ok')"]   # prints “ok” and exits 0
     env:
       - INPUT_DIR=/data/input
       - OUTPUT_DIR=/data/output
