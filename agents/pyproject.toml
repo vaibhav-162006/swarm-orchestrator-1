@@ -1,21 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "agents-scheduler"
 version = "0.1.0"
 description = "CLI tool to run agent DSL definitions (sequential or parallel)."
-description-file = "README.md"
+readme = { text = "Agent Scheduler", content-type = "text/plain" }
 requires-python = ">=3.9"
 dependencies = [
-    "pyyaml>=6.0",
-    "pyyaml>=6.0",   # keep only one entry; adjust version as needed
+    "PyYAML>=6.0",
 ]
 
-# Optional: specify a build system (setuptools is default)
-[build-system]
-requires = ["setuptools", "wheel"]
-build-backend = "setuptools.build_meta"
-
-# -------------------------------------------------
-# Entry point – this creates the `agents-scheduler` command
-# -------------------------------------------------
 [project.scripts]
 agents-scheduler = "agents.scheduler:main"
+
+[tool.setuptools]
+packages = ["agents"]
+package-dir = { agents = "." }
