@@ -268,11 +268,6 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Print the schedule result as JSON instead of plain text.",
     )
-     parser.add_argument(
-        "--json-output",
-        action="store_true",
-        help="Print the schedule result as JSON instead of plain text.",
-    )
 
     args = parser.parse_args()
 
