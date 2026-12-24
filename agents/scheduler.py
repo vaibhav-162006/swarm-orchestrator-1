@@ -268,6 +268,7 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Print the schedule result as JSON instead of plain text.",
     )
+    
 
     args = parser.parse_args()
 
@@ -286,31 +287,28 @@ def _parse_args() -> argparse.Namespace:
 # -------------------------------------------------
 # Main entry point
 # -------------------------------------------------
-
-def main() -> None:
+def main() -> int:
     args = _parse_args()
     agents = load_agents(args.dsl_path)
 
-    # Choose the output format based on the flag
     output_format = "json" if args.json_output else "text"
 
-    results = run_schedule(agents, args, output_format=results_format)
+    results = run_schedule(
+        agents,
+        args,
+        output_format=output_format,
+    )
 
     if args.json_output:
-        # Print raw JSON (pretty‑printed)
         print(json.dumps(results, ensure_ascii=False, indent=2))
     else:
         print("\n=== Schedule Summary ===")
-        print(f"Success: {results['success']}  Failed: {results['failed']}  Time: {results['duration']}s")
-
-    print("\n=== Schedule Summary ===")
-    print(f"Total:   {results['total']}")
-    print(f"Success: {results['success']}")
-    print(f"Failed:  {results['failed']}")
-    print(f"Time:    {results['duration']}s")
+        print(f"Total:   {results['total']}")
+        print(f"Success: {results['success']}")
+        print(f"Failed:  {results['failed']}")
+        print(f"Time:    {results['duration']}s")
 
     return 0 if results["failed"] == 0 else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())
