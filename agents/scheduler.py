@@ -34,7 +34,7 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
     # Build the command that Docker Compose will execute.
     # We use `docker compose run` (not `up`) so the container stops when the command finishes.
     cmd = [
-        "docker", "compose", "run", "--rm",
+        "docker",  "run", "--rm",
         *[e.replace("=", "=") for e in agent.get("env", [])],  # expand env vars
         agent["image"],
         *agent["command"]
