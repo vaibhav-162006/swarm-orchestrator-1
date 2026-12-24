@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 """
 Simple scheduler that launches agents defined in a YAML DSL.
@@ -75,7 +76,7 @@ def run_schedule(agents: list[dict], args: Any) -> dict:
             futures = {executor.submit(_worker, a): a for a in agents}
             for future in as_completed(futures):
                 agent = futures[future]
-                rc = futures[future].result()          # <-- correct: use future.result()
+                rc = future.result()               # <-- correct: use future.result()
                 if rc == 0:
                     successes += 1
                 else:
