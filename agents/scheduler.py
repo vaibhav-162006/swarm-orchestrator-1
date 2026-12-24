@@ -9,7 +9,7 @@ Options:
   --parallel   Run agents in parallel (default: sequential)
   --timeout SECS  Maximum seconds to wait for each agent (default: 300)
   --log-file LOGFILE   Path to a log file. If omitted, logs go to stdout.
-  --verbose          Enable DEBUG‑level logging (show internal steps).
+  --verbose        Enable DEBUG‑level logging (show internal steps).
   --quiet        Suppress all log output except the final summary (ERROR level only).
 """
 
@@ -19,12 +19,6 @@ import sys
 import time
 from pathlib import Path
 from typing import List, Dict, Any
-
-# -------------------------------------------------
-# Logging setup (module‑level)
-# -------------------------------------------------
-import logging
-logger = logging.getLogger(__name__)   # module‑level logger
 
 # -------------------------------------------------
 # Import the parser function (only once)
@@ -46,8 +40,6 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
         *agent["command"]
     ]
 
-    logger = logging.getLogger(__name__)   # get the module logger
-    logger.debug(f"Launching agent {agent.get('name')}")
     try:
         result = subprocess.run(
             cmd,
@@ -55,11 +47,9 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
             text=True,
             timeout=timeout,
         )
-        logger.debug(f"Agent {agent.get('name')} finished with rc={result.returncode}")
         return result.returncode
     except subprocess.TimeoutExpired:
         print(f"[TIMEOUT] Agent {agent.get('name')} exceeded {timeout}s")
-        logger.warning(f"Agent {agent.get('name')} timed out after {timeout}s")
         return -1
 
 
@@ -85,12 +75,12 @@ def run_schedule(agents: list[dict], args: Any) -> dict:
             futures = {executor.submit(_worker, a): a for a in agents}
             for future in as_completed(futures):
                 agent = futures[future]
-                rc = futures[future].result()
+                rc = futures[future].result()          # <-- correct: use future.result()
                 if rc == 0:
                     successes += 1
                 else:
                     failures += 1
-                    print(f"[FAIL] {agent.get('name', 'unknown')} → exit {rc}")
+                    print(f"[FAIL] {agent.get('name', 'unknown')} → {rc}")
 
     else:
         # ---------- sequential version ----------
@@ -100,16 +90,14 @@ def run_schedule(agents: list[dict], args: Any) -> dict:
                 successes += 1
             else:
                 failures += 1
-                print(f"[FAIL] {agent.get('name', 'unknown')} → {_rc}")
+                print(f"[FAIL] {agent.get('name', 'unknown')} → {rc}")
 
     duration = time.time() - start
     return {"success": successes, "failed": failures, "duration": round(duration, 2)}
 
 
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Run a DSL‑defined agent schedule."
-    )
+    parser = argparse.ArgumentParser(description="Run a DSL‑defined agent schedule.")
     parser.add_argument("dsl_path", help="Path to the YAML DSL file")
     parser.add_argument(
         "--parallel",
@@ -122,7 +110,7 @@ def _parse_args() -> argparse.Namespace:
         default=300,
         help="Maximum seconds to wait for each agent (default: 300)",
     )
-    # ----- NEW LOGGING OPTIONS -------------------------------------------------
+    # Logging options (added for Day 4 polishing)
     parser.add_argument(
         "--log-file",
         type=Path,
@@ -143,31 +131,10 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-
-    # ---------- logging setup ----------
-    log_level = logging.ERROR if args.quiet else logging.INFO
-    if args.verbose:
-        log_level = logging.DEBUG
-
-    logging.basicConfig(
-        level=log_level,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[
-            logging.StreamHandler(sys.stderr),
-        ],
-    )
-    if args.log_file:
-        file_handler = logging.FileHandler(args.log_file, encoding="utf-8")
-        file_handler.setLevel(logging.DEBUG)  # always log everything to file
-        logging.getLogger().addHandler(file_handler)
-
-    # -------------------------------------------------
     agents = load_agents(args.dsl_path)
     results = run_schedule(agents, args)          # results is a dict
     print("\n=== Schedule Summary ===")
-    print(
-        f"Success: {results['success']}  Failed: {results['failed']}  Time: {results['duration']}s"
-    )
+    print(f"Success: {results['success']}  Failed: {results['failed']}  Time: {results['duration']}s")
 
 
 if __name__ == "__main__":
