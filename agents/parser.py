@@ -9,32 +9,37 @@ of agent definitions. Each agent is a dictionary with keys such as:
     command     – command to execute inside the container
     env         – list of environment variables (each as a string "KEY=VALUE")
 """
-
 import yaml
 from pathlib import Path
 from typing import List, Dict, Any
 
 def load_agents(file_path: str) -> list[dict[str, Any]]:
     """
-    Load a YAML file containing a top‑level `agents:` key and return a list
+    Load a YAML file containing a top‑level `agents` key and return a list
     of agent dictionaries.
 
     Raises:
         FileNotFoundError: if the file does not exist.
         ValueError: if the YAML structure is not as expected.
     """
-    path = __import__('pathlib').Path(file_path)
+    path = Path(file_path)
     if not path.is_file():
         raise FileNotFoundError(f"DSL file not found: {file_path}")
 
     with path.open("r", encoding="utf-8") as f:
         data = yaml.safe_load(f)
 
-    if "agents" not in data or not isinstance(data["agents"], list):
-        raise ValueError("YAML must contain a top‑level `agents` list")
+    # Treat an empty YAML document (None) as an empty list of agents
+    if data is None:
+        agents = []
+    else:
+        # Ensure the `agents` key exists and is a list; default to empty list
+        agents = data.get("agents", [])
 
+    if not isinstance(agents, list):
+        raise ValueError("could not parse YAML")
     # Return a shallow copy so callers can modify without affecting the original
-    return [agent.copy() for agent in data["agents"]]
+    return [agent.copy() for agent in agents]
 
 if __name__ == "__main__":
     # Allow running the file directly for quick tests
