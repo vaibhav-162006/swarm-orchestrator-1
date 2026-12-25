@@ -1,48 +1,37 @@
+
 #!/usr/bin/env python3
 """
 Simple scheduler that launches agents defined in a YAML DSL.
-
-Usage (from the repo root):
-    python3 -m agents.scheduler <path-to-dsl.yaml> [--parallel] [--timeout SECS] [--log-file LOGFILE] [--verbose] [--quiet]
-
-Options:
-  --parallel   Run agents in parallel (default: sequential)
-  --timeout SECS  Maximum seconds per agent (default: 300)
-  --log-file LOGFILE   Path to a log file. If omitted, logs go to stdout.
-  --verbose        Enable DEBUG‑level logging (show internal steps).
-  --quiet        Suppress all log output except the final summary (ERROR level only).
-  --json-output    Print the schedule result as JSON instead of plain text.
-
 """
 
 import argparse
 import subprocess
 import sys
 import time
-from pathlib import Path
-from typing import List, Dict, Any
-
-# -------------------------------------------------
-# Import the parser function (only once)
-# -------------------------------------------------
-from .parser import load_agents  # <-- correct import, only once
-
-# -------------------------------------------------
-# Logging configuration (module‑level logger)
-# -------------------------------------------------
+import json
 import logging
+
+from pathlib import Path
+from typing import Any
+from .parser import load_agents
+
 logger = logging.getLogger(__name__)
 
+
 def _configure_logging(args: Any) -> None:
-    """Initialise the root logger according to the CLI flags."""
+    """Configure logging."""
+
     log_level = logging.ERROR if args.quiet else logging.INFO
+
     if args.verbose:
         log_level = logging.DEBUG
 
     handlers = [logging.StreamHandler(sys.stderr)]
 
     if args.log_file:
-        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
+        handlers.append(
+            logging.FileHandler(args.log_file, encoding="utf-8")
+        )
 
     logging.basicConfig(
         level=log_level,
@@ -51,26 +40,26 @@ def _configure_logging(args: Any) -> None:
         force=True,
     )
 
-# -------------------------------------------------
-# Helper: run a single agent
-# -------------------------------------------------
+
 def _run_agent(agent: dict, timeout: int | None) -> int:
-    """
-    Launch a single agent container with `docker compose run`.
-    Returns the process exit code.
-    """
+    """Run a single agent using Docker."""
+
     name = agent.get("name", "unknown")
 
-    # Build the command line
-    cmd = [
-        "docker", "compose", "run", "--rm",
-        *[e.replace("=", "=") for e in agent.get("env", [])],  # expand env vars
-        agent["image"],
-        *agent["command"]
-    ]
+    # Build Docker command
+    cmd = ["docker", "run", "--rm"]
 
-    logger = logging.getLogger(__name__)   # module‑level logger
-    logger.debug(f"Launching agent {agent.get('name')}")
+    # Add environment variables correctly
+    for env in agent.get("env", []):
+        cmd.extend(["-e", env])
+
+    # Add image
+    cmd.append(agent["image"])
+
+    # Add container command
+    cmd.extend(agent["command"])
+
+    logger.debug("Launching agent %s: %s", name, cmd)
 
     try:
         result = subprocess.run(
@@ -79,9 +68,10 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
             text=True,
             timeout=timeout,
         )
-        # Log the output (stdout / stderr) for debugging
+
         if result.stdout:
             logger.info("[%s] stdout:\n%s", name, result.stdout.rstrip())
+
         if result.stderr:
             if result.returncode == 0:
                 logger.warning("[%s] stderr:\n%s", name, result.stderr.rstrip())
@@ -91,7 +81,7 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
         return result.returncode
 
     except subprocess.TimeoutExpired:
-        print(f"[TIMEOUT] Agent {agent.get('name')} exceeded {timeout}s")
+        logger.error("[TIMEOUT] Agent %s exceeded %s seconds", name, timeout)
         return -1
 
     except FileNotFoundError:
@@ -103,111 +93,139 @@ def _run_agent(agent: dict, timeout: int | None) -> int:
         return 1
 
 
-# -------------------------------------------------
-# Core scheduler logic
-# -------------------------------------------------
-def run_schedule(agents: list[dict], args: Any, output_format: str = "text") -> dict:
-    """
-    Core scheduler logic.
-    - If --parallel is False (default), run agents sequentially.
-    * If --parallel is True, we’ll launch them in parallel using a thread pool.
-    Returns a dict with success / failure counts and elapsed time.
-    """
+def run_schedule(
+    agents: list[dict],
+    args: Any,
+    output_format: str = "text"
+) -> dict:
+
     successes = 0
     failures = 0
     start = time.time()
 
     if args.parallel:
-        # ---- parallel version (simple thread pool) ----
+
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
-        def _worker(agent: dict) -> int:
-            return _run_agent(agent, timeout=args.timeout)
+        with ThreadPoolExecutor(
+            max_workers=max(1, min(10, len(agents)))
+        ) as executor:
 
-        with ThreadPoolExecutor(max_workers=min(10, len(agents))) as executor:
-            futures = {executor.submit(_worker, a): a for a in agents}
+            futures = {
+                executor.submit(_run_agent, agent, args.timeout): agent
+                for agent in agents
+            }
+
             for future in as_completed(futures):
-                agent = futures[future]               # agent dict
-                rc = future.result()               # <-- correct: use future.result()
+                agent = futures[future]
+
+                try:
+                    rc = future.result()
+                except Exception:
+                    logger.exception("Agent %s crashed", agent.get("name"))
+                    rc = 1
+
                 if rc == 0:
                     successes += 1
                 else:
                     failures += 1
-                    print(f"[FAIL] {agent.get('name', 'unknown')} → {rc}")
+                    print(f"[FAIL] {agent.get('name')} → {rc}")
 
     else:
-        # ---------- sequential version ----------
+
         for agent in agents:
-            rc = _run_agent(agent, timeout=args.timeout)
+
+            rc = _run_agent(agent, args.timeout)
+
             if rc == 0:
                 successes += 1
             else:
                 failures += 1
-                print(f"[FAIL] {agent.get('name', 'unknown')} → {rc}")
+                print(f"[FAIL] {agent.get('name')} → {rc}")
 
     duration = time.time() - start
-    return {"success": successes, "failed": failures, "duration": round(duration, 2)}
+
+    return {
+        "success": successes,
+        "failed": failures,
+        "duration": round(duration, 2)
+    }
 
 
-def _parse_args() -> argparse.Namespace:
+def _parse_args():
+
     parser = argparse.ArgumentParser(
-        description="Run a DSL‑defined agent schedule."
+        description="Run a DSL-defined agent schedule."
     )
-    parser.add_argument("dsl_path", help="Path to the YAML DSL file")
+
+    parser.add_argument("dsl_path", help="Path to the YAML DSL file defining the agents.")
+
     parser.add_argument(
         "--parallel",
         action="store_true",
-        help="Run agents in parallel (default: sequential)",
+        help="Run agents in parallel using ThreadPoolExecutor (default: sequential execution)."
     )
+
     parser.add_argument(
         "--timeout",
         type=int,
         default=300,
-        help="Maximum seconds per agent (default: 300)",
+        help="Maximum runtime for each agent in seconds (default: 300)."
     )
-    # Logging options (added for Day 4 polishing)
+
     parser.add_argument(
         "--log-file",
         type=Path,
-        help="Path to a log file. If omitted, logs go to stdout.",
+        help="Optional file to write log output."
     )
+
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="Enable DEBUG‑level logging (show internal steps).",
+        help="Enable DEBUG level logging."
     )
+
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Suppress all log output except the final summary (ERROR level only).",
+        help="Suppress INFO messages; only show WARNING and above."
     )
-    # NEW: JSON output flag
+
     parser.add_argument(
         "--json-output",
         action="store_true",
-        help="Print the schedule result as JSON instead of plain text.",
+        help="Output results as JSON instead of plain text summary."
     )
+
     return parser.parse_args()
 
 
-def main() -> int:
+def main():
+
     args = _parse_args()
+
+    _configure_logging(args)
+
     agents = load_agents(args.dsl_path)
 
-    # Choose output format (text vs json)
-    output_format = "json" if args.json_output else "text"
-
-    results = run_schedule(agents, args, output_format="text" if not args.json_output else "json")
+    results = run_schedule(agents, args)
 
     if args.json_output:
-        # Print raw JSON (pretty‑printed)
-        print(json.dumps(results, ensure_ascii=False, indent=2))
+
+        print(json.dumps(results, indent=2))
+
     else:
+
         print("\n=== Schedule Summary ===")
-        print(f"Success: {results['success']}  Failed: {results['failed']}  Time: {results['duration']}s")
+
+        print(
+            f"Success: {results['success']}  "
+            f"Failed: {results['failed']}  "
+            f"Time: {results['duration']}s"
+        )
 
     return 0 if results["failed"] == 0 else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
