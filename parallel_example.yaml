@@ -1,0 +1,7 @@
+agents:
+  - name: fast
+    image: alpine
+    command: ["sh", "-c", "sleep 1 && echo fast && exit 0"]
+  - name: slow
+    image: alpine
+    command: ["sh", "-c", "sleep 2 && echo done && exit 0"]

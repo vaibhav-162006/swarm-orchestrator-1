@@ -1,0 +1,4 @@
+agents:
+  - name: failing-agent
+    image: alpine
+    command: ["sh", "-c", "exit 1"]

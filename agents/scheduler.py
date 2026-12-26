@@ -6,6 +6,8 @@ Simple scheduler that launches agents defined in a YAML DSL.
 
 import argparse
 import subprocess
+import yaml
+
 import sys
 import time
 import json
@@ -17,27 +19,20 @@ from .parser import load_agents
 
 logger = logging.getLogger(__name__)
 
-
 def _configure_logging(args: Any) -> None:
-    """Configure logging."""
     log_level = logging.ERROR if args.quiet else logging.INFO
-
     if args.verbose:
         log_level = logging.DEBUG
-
     handlers = [logging.StreamHandler(sys.stderr)]
-
     if args.log_file:
-        handlers.append(
-            logging.FileHandler(args.log_file, encoding="utf-8")
-        )
-
+        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s [%(levelname)s] %(message)s",
         handlers=handlers,
         force=True,
     )
+
 
 
 def _run_agent(agent: dict, timeout: int | None) -> int:
@@ -223,6 +218,11 @@ def _parse_args():
         action="store_true",
         help="Output results as JSON."
     )
+    parser.add_argument(
+    "--verbose",
+    action="store_true",
+    help="Print extra debugging information (DSL, agent list, timestamps).",
+)
 
     return parser.parse_args()
 
@@ -248,6 +248,15 @@ def main():
             file=sys.stderr
         )
         return 1
+        
+  if args.verbose:
+       import time
+       print("=== Parsed DSL ===")
+       print(yaml.safe_dump(agents_data, sort_keys=False))
+       print("=== Agents ===")
+       for a in agents:
+           print(f"- {a['name']} ({a['image']})")
+       print(f"Start: {time.time():.3f}")
 
     results = run_schedule(agents, args)
 
